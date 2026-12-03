@@ -1,21 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence, LayoutGroup, MotionConfig, motion, useIsPresent, useReducedMotion } from 'motion/react';
 
-const examples = {
-  EUR: [
-    { id: 'rent', name: 'Аренда', detail: 'Карта · Ежемесячно', amount: 780, kind: 'bill' },
-    { id: 'groceries', name: 'Продукты', detail: 'Наличные', amount: 47, kind: 'expense' },
-    { id: 'salary', name: 'Зарплата', detail: 'Карта', amount: 2350, kind: 'income' },
-  ],
-  PLN: [
-    { id: 'phone', name: 'Мобильная связь', detail: 'Карта · Ежемесячно', amount: 55, kind: 'bill' },
-    { id: 'ride', name: 'Транспорт', detail: 'Наличные', amount: 36, kind: 'expense' },
-    { id: 'work', name: 'Подработка', detail: 'Карта', amount: 620, kind: 'income' },
-  ],
-};
-const formats = Object.fromEntries(Object.keys(examples).map(code => [code,
-  new Intl.NumberFormat('ru', { style: 'currency', currency: code, maximumFractionDigits: 0 }),
-]));
+const details = { bill: ['card', 'monthly'], expense: ['cash'], income: ['card'] };
+
+function buildExamples(strings) {
+  return Object.fromEntries(strings.currencies.map(code => [code, strings.amounts[code].map(([id, amount, kind]) => ({
+    id, amount, kind, name: strings.rows[id], detail: details[kind].map(key => strings[key]).join(' · '),
+  }))]));
+}
 const spring = { type: 'spring', duration: 0.38, bounce: 0 };
 
 function Mark({ done }) {
@@ -32,7 +24,7 @@ function Entry({ row, format, paid, reduced }) {
   </motion.li>;
 }
 
-function MonthEntries({ currency, paid, reduced }) {
+function MonthEntries({ currency, paid, reduced, examples, formats, strings }) {
   const present = useIsPresent();
   const rows = examples[currency];
   const format = formats[currency];
@@ -42,19 +34,23 @@ function MonthEntries({ currency, paid, reduced }) {
     initial={reduced ? false : { opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }}
     exit={reduced ? undefined : { opacity: 0, y: -5 }} transition={{ duration: reduced ? 0 : 0.16, ease: 'easeOut' }}>
     <div className="entry-group">
-      <h3>Ещё будет <span>{paid ? '0' : '1'}</span></h3>
+      <h3>{strings.upcoming} <span>{paid ? '0' : '1'}</span></h3>
       <ul>{!paid && <Entry row={bill} format={format} paid={false} reduced={reduced} />}</ul>
-      {paid && <p className="demo-empty">Все платежи в примере оплачены</p>}
+      {paid && <p className="demo-empty">{strings.allPaid}</p>}
     </div>
     <div className="entry-group">
-      <h3>Уже произошло <span>{recorded.length}</span></h3>
+      <h3>{strings.done} <span>{recorded.length}</span></h3>
       <ul>{recorded.map(row => <Entry key={row.id} row={row} format={format} paid={paid} reduced={reduced} />)}</ul>
     </div>
   </motion.div>;
 }
 
-export default function LedgerDemo() {
-  const [currency, setCurrency] = useState('EUR');
+export default function LedgerDemo({ strings, locale }) {
+  const examples = useMemo(() => buildExamples(strings), [strings]);
+  const formats = useMemo(() => Object.fromEntries(strings.currencies.map(code => [code,
+    new Intl.NumberFormat(locale, { style: 'currency', currency: code, maximumFractionDigits: 0 }),
+  ])), [locale, strings]);
+  const [currency, setCurrency] = useState(strings.currencies[0]);
   const [payments, setPayments] = useState({});
   const reduced = useReducedMotion();
   const format = formats[currency];
@@ -67,8 +63,8 @@ export default function LedgerDemo() {
     <LayoutGroup>
       <div className="demo-sheet">
         <div className="demo-header">
-          <h2>Мой месяц</h2>
-          <div className="currency-toggle" role="group" aria-label="Валюта примера">
+          <h2>{strings.title}</h2>
+          <div className="currency-toggle" role="group" aria-label={strings.currencyLabel}>
             {Object.keys(examples).map(code => <button key={code} type="button" aria-pressed={currency === code} onClick={() => setCurrency(code)}>
               {currency === code && <motion.span className="currency-active" layoutId={reduced ? undefined : 'currency-tab'} transition={spring} />}
               <span>{code}</span>
@@ -76,19 +72,19 @@ export default function LedgerDemo() {
           </div>
         </div>
         <div className="demo-summary">
-          <div><span>Доходы</span><strong>{format.format(income)}</strong></div>
-          <div><span>Расходы</span><strong>{format.format(expense)}</strong></div>
+          <div><span>{strings.income}</span><strong>{format.format(income)}</strong></div>
+          <div><span>{strings.expenses}</span><strong>{format.format(expense)}</strong></div>
         </div>
         <div className="demo-activity">
-          {reduced ? <MonthEntries currency={currency} paid={paid} reduced /> :
+          {reduced ? <MonthEntries currency={currency} paid={paid} reduced examples={examples} formats={formats} strings={strings} /> :
             <AnimatePresence mode="wait" initial={false}>
-              <MonthEntries key={currency} currency={currency} paid={paid} reduced={false} />
+              <MonthEntries key={currency} currency={currency} paid={paid} reduced={false} examples={examples} formats={formats} strings={strings} />
             </AnimatePresence>}
         </div>
         <button type="button" className="payment-toggle" onClick={() => setPayments(value => ({ ...value, [currency]: !value[currency] }))}>
-          <Mark done={paid} /> {paid ? 'Снять отметку об оплате' : 'Отметить оплату'}
+          <Mark done={paid} /> {paid ? strings.unmarkPaid : strings.markPaid}
         </button>
-        <span className="sr-only" role="status">{currency}. {paid ? 'Платёж оплачен' : 'Платёж ожидается'}. Расходы {format.format(expense)}.</span>
+        <span className="sr-only" role="status">{currency}. {paid ? strings.paidStatus : strings.pendingStatus}. {strings.expenses}: {format.format(expense)}.</span>
       </div>
     </LayoutGroup>
   </MotionConfig>;

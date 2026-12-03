@@ -1,10 +1,20 @@
 import '@fontsource-variable/manrope/wght.css';
-import '@fontsource-variable/playfair-display/wght.css';
-import { createElement } from 'react';
-import { createRoot } from 'react-dom/client';
-import LedgerDemo from './LedgerDemo.jsx';
+import '@fontsource-variable/noto-serif-display/wght.css';
+import '@fontsource-variable/noto-serif-display/wght-italic.css';
 
-createRoot(document.querySelector('#ledger-demo')).render(createElement(LedgerDemo));
+// The interactive demo only exists on the home page.
+const demoRoot = document.querySelector('#ledger-demo');
+if (demoRoot) {
+  Promise.all([import('react'), import('react-dom/client'), import('./LedgerDemo.jsx')]).then(([{ createElement }, { createRoot }, { default: LedgerDemo }]) => {
+    const strings = JSON.parse(document.querySelector('#ledger-demo-strings').textContent);
+    createRoot(demoRoot).render(createElement(LedgerDemo, { strings, locale: document.documentElement.lang }));
+  });
+}
+
+// Remember an explicit language choice so the home page stops redirecting.
+document.querySelectorAll('[data-lang]').forEach(link => link.addEventListener('click', () => {
+  try { localStorage.setItem('obol-lang', link.dataset.lang); } catch (e) { /* storage may be blocked */ }
+}));
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -61,7 +71,13 @@ if (tilt && !reduceMotion && window.matchMedia('(hover: hover) and (pointer: fin
 }
 
 const feedbackEmail = import.meta.env.VITE_FEEDBACK_EMAIL?.trim();
-if (feedbackEmail) {
+const privacyEmail = document.querySelector('#privacy-email-link');
+if (feedbackEmail && privacyEmail) {
+  privacyEmail.href = 'mailto:' + feedbackEmail;
+  privacyEmail.textContent = feedbackEmail;
+  document.querySelector('#privacy-email').hidden = false;
+}
+if (feedbackEmail && document.querySelector('#feedback-form')) {
   const form = document.querySelector('#feedback-form');
   const message = document.querySelector('#feedback-message');
   form.hidden = false;
@@ -71,10 +87,10 @@ if (feedbackEmail) {
     event.preventDefault();
     const body = message.value.trim();
     if (!body) {
-      message.setCustomValidity('Введите сообщение.');
+      message.setCustomValidity(form.dataset.empty);
       message.reportValidity();
       return;
     }
-    window.location.href = 'mailto:' + feedbackEmail + '?subject=' + encodeURIComponent('Обратная связь · Obol') + '&body=' + encodeURIComponent(body);
+    window.location.href = 'mailto:' + feedbackEmail + '?subject=' + encodeURIComponent(form.dataset.subject) + '&body=' + encodeURIComponent(body);
   });
 }
